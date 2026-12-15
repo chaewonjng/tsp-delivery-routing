@@ -381,6 +381,14 @@ Only kroA100 shows a significant difference at the 5% level. On a280, where the 
   - *Reliability:* when drivers' shift lengths must be guaranteed, worst-case quality matters more. Tabu's narrower spread, or running SA several times and keeping the best, becomes more important.
 - **How we would test it:** use a real road-network travel-time matrix (for example, the Sejong City network dropped from our proposal) and time-dependent costs. Then compare SA, Tabu and ACO under the same time budget, by mean and worst case.
 
+### Q6. Would the algorithms still improve from a random start instead of the NN tour? *(Team C1)*
+
+**Live answer:** we did not test random starts. All metaheuristics started from the NN tour so that they shared the same starting point. Our criterion was "within 5% of optimal in 10 seconds", and we judged that starting from NN would meet it quickly.
+
+**Follow-up:** NN was used as the initial tour to give every algorithm a common starting condition. Whether the algorithms also improve from a random start can be checked by running NN starts and random starts under the same time limit, then comparing final gap and time-to-target.
+
+We expect SA to depend less on the start than plain 2-opt, because its hot phase deliberately leaves the starting basin anyway: in Exp 3 the current tour was pushed far above the NN tour (up to 155% gap) before settling. From a random tour (typically several hundred percent above optimal), more of the budget would go into the first descent, so the gap at a fixed budget would likely rise most on a280, where time was already the bottleneck.
+
 ## 13. Limitations and future work
 
 - **Benchmarks, not road networks.** We used Euclidean and geographic distances so that exact gaps could be computed. Applying the methods to real road distances, such as the Sejong City road network, remains future work.
@@ -391,7 +399,7 @@ Only kroA100 shows a significant difference at the 5% level. On a280, where the 
 ## 14. Reproducing the results
 
 ```bash
-pip install matplotlib            # the only dependency (Python 3)
+pip install -r requirements.txt   # matplotlib is the only dependency (Python 3)
 
 python check.py                   # unit checks: validity + known optima; ends with "All checks passed!"
 python run_all.py --quick         # 1–2 min smoke test (numbers not for reporting)
@@ -409,6 +417,7 @@ For timing fairness, run the full experiments in one session on one machine with
 ```
 .
 ├── README.md                  ← this write-up
+├── requirements.txt           dependencies (matplotlib)
 ├── common.py                  TSPLIB parser, distance matrix, tour length, gap, timer, OPTIMA
 ├── algorithms/
 │   ├── exact.py               Brute Force, Held-Karp
