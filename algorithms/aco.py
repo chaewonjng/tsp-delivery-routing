@@ -1,28 +1,28 @@
 """
 ================================================================
-파일   : algorithms/aco.py
-목적   : SA 와 비교하기 위한 metaheuristic, Ant Colony Optimization(ACO) 입니다.
-         개미들이 pheromone 을 따라 경로를 만들고, 짧은 경로의 간선에 pheromone 이 쌓입니다.
-담당   : 팀원 A  ← 함수 내부를 구현해 주세요
-사용법 : 1) 아래 함수의 "raise NotImplementedError" 줄을 지우고 알고리즘을 작성합니다.
-            (proposal pilot 코드가 있으면 아래 형식에 맞게 감싸기만 해도 됩니다)
-         2) 터미널에서  python check.py aco  를 실행해서 "모두 통과!"가 나오면 완료입니다.
-         3) 최종적으로 사용한 파라미터 값(개미 수, alpha, beta, 증발률 등)을 공유해 주세요.
+File    : algorithms/aco.py
+Purpose : Ant Colony Optimization (ACO), a metaheuristic compared against SA.
+                   Ants build tours guided by pheromone; edges of short tours receive more pheromone.
+Author  : Hyojin Lim
+Usage   : from algorithms.aco import ant_colony
+
+                   Verified with:  python check.py aco
+                   Final parameters are listed in the function docstring.
 ================================================================
 
-[약속] algorithms/sa.py 의 simulated_annealing 과 같은 형식을 지켜 주세요
-  입력 : dist, init_tour (Nearest Neighbor 결과 = 모든 알고리즘 공통 시작점),
-         time_limit (초), seed
-  출력 : (best_tour, best_length, history)
-         history = [(경과시간_초, best_length), ...]   best 가 갱신될 때마다 추가
-         -> 시작할 때 history = [(0.0, tour_length(init_tour, dist))] 로 넣어 두시면 편합니다
+[Interface] Same contract as simulated_annealing in algorithms/sa.py
+    input  : dist, init_tour (Nearest Neighbor tour = common start for all algorithms),
+                    time_limit (seconds), seed
+    output : (best_tour, best_length, history)
+                    history = [(elapsed_seconds, best_length), ...]   appended whenever best improves
+                    -> starts as history = [(0.0, tour_length(init_tour, dist))]
 
-[필수 규칙] proposal 3.2 공정 비교
-  - 반복 횟수가 아니라 time_limit(초) 동안만 실행해 주세요.
+[Fairness rules]
+    - Run for time_limit seconds, not for a fixed number of iterations:
       start = time.perf_counter()
       while time.perf_counter() - start < time_limit: ...
-  - 난수는 rng = random.Random(seed) 하나만 써 주세요 (random.random() 은 직접 호출하지 마세요).
-  - 최종 결과가 init_tour 보다 나쁘면 안 됩니다 (best 의 초기값을 init_tour 로 시작하세요).
+    - Use a single rng = random.Random(seed) for all randomness (never call random.random()).
+    - The result is never worse than init_tour (best starts as init_tour).
 """
 import math
 import random
@@ -34,14 +34,14 @@ from algorithms.heuristics import two_opt
 
 def ant_colony(dist, init_tour, time_limit, seed, n_ants=20):
     """
-    개미들이 (pheromone ^ alpha) * (1/거리 ^ beta) 에 비례하는 확률로 다음 도시를 고릅니다.
-    한 바퀴가 끝나면 pheromone 을 일부 증발시키고, 짧은 경로의 간선에 pheromone 을 더합니다.
-    - init_tour 의 길이는 초기 pheromone 값을 정할 때 쓰면 됩니다.
-    - 참고: Python 에서는 경로 하나 만드는 데 시간이 걸려서, 큰 문제(a280)에서는
-            반복 횟수가 적게 나올 수 있습니다. 그 자체가 해석 포인트가 됩니다.
-    - 사용 파라미터: n_ants=20, alpha=1.0, beta=3.0, evaporation=0.20,
+    Each ant picks the next city with probability proportional to (pheromone ^ alpha) * (1/distance ^ beta).
+    After each round, pheromone partly evaporates and edges of short tours receive new pheromone.
+    - The length of init_tour sets the initial pheromone level.
+    - Note: building one tour is slow in Python, so on large instances (a280)
+              few iterations fit in the time budget, which is itself part of the analysis.
+    - Parameters: n_ants=20, alpha=1.0, beta=3.0, evaporation=0.20,
                      deposit_scale=1.0, elite reinforcement weight=1.0
-    - 매 반복의 최선 개미 경로에 2-opt local search 를 적용합니다 (ACO + 2-opt).
+    - 2-opt local search is applied to the best ant's tour in each iteration (ACO + 2-opt).
     """
     n = len(dist)
     if n == 0:

@@ -1,30 +1,30 @@
 """
 ================================================================
-파일   : algorithms/metaheuristics.py
-목적   : SA 와 비교하기 위한 metaheuristic 2개입니다.
-           - Tabu Search        (기억 기반: 최근에 한 move 를 잠시 금지)
-           - Genetic Algorithm  (개체군 기반: 경로 여러 개를 교배, 돌연변이)
-         (ACO 는 팀원 A 담당이며 algorithms/aco.py 에 있습니다)
-담당   : 팀원 B  ← 두 함수의 내부를 구현해 주세요
-사용법 : 1) 아래 두 함수의 "raise NotImplementedError" 줄을 지우고 알고리즘을 작성합니다.
-            (proposal pilot 코드가 있으면 아래 형식에 맞게 감싸기만 해도 됩니다)
-         2) 터미널에서  python check.py meta  를 실행해서 "모두 통과!"가 나오면 완료입니다.
-         3) 최종적으로 사용한 파라미터 값(tenure, 개체 수, 돌연변이율 등)을 공유해 주세요.
+File    : algorithms/metaheuristics.py
+Purpose : Two metaheuristics compared against SA.
+                      - Tabu Search        (memory-based: recently changed edges are temporarily forbidden)
+                      - Genetic Algorithm  (population-based: crossover and mutation of many tours)
+                   (ACO is in algorithms/aco.py)
+Author  : Hyeonbin Kim
+Usage   : from algorithms.metaheuristics import tabu_search, genetic_algorithm
+
+                   Verified with:  python check.py meta
+                   Final parameters are documented in each function's docstring.
 ================================================================
 
-[약속] algorithms/sa.py 의 simulated_annealing 과 같은 형식을 지켜 주세요
-  입력 : dist, init_tour (Nearest Neighbor 결과 = 모든 알고리즘 공통 시작점),
-         time_limit (초), seed
-  출력 : (best_tour, best_length, history)
-         history = [(경과시간_초, best_length), ...]   best 가 갱신될 때마다 추가
+[Interface] Same contract as simulated_annealing in algorithms/sa.py
+    input  : dist, init_tour (Nearest Neighbor tour = common start for all algorithms),
+                    time_limit (seconds), seed
+    output : (best_tour, best_length, history)
+                    history = [(elapsed_seconds, best_length), ...]   appended whenever best improves
 
-[필수 규칙] proposal 3.2 공정 비교
-  - 반복 횟수가 아니라 time_limit(초) 동안만 실행해 주세요.
+[Fairness rules]
+    - Run for time_limit seconds, not for a fixed number of iterations:
       start = time.perf_counter()
       while time.perf_counter() - start < time_limit: ...
-  - 난수는 rng = random.Random(seed) 하나만 써 주세요 (random.random() 은 직접 호출하지 마세요).
-    -> 같은 seed 면 같은 결과가 나와야 합니다.
-  - Tabu 는 SA 와 같은 2-opt move 를 써 주세요 (proposal 3.2):
+    - Use a single rng = random.Random(seed) for all randomness (never call random.random()).
+        -> the same seed gives the same sequence of random choices.
+    - Tabu uses the same 2-opt move as SA:
       from algorithms.heuristics import two_opt_delta, apply_two_opt, valid_move
 """
 import random  # noqa: F401
@@ -36,18 +36,18 @@ from algorithms.heuristics import two_opt_delta, apply_two_opt, valid_move  # no
 
 def tabu_search(dist, init_tour, time_limit, seed, tenure=None, n_candidates=None):
     """
-    매 반복마다 2-opt move 후보 중 tabu 가 아닌 것 중에서 가장 좋은 move 를 고릅니다.
-    (길어지는 move 라도 고릅니다 -> 그래서 local optimum 을 빠져나옵니다)
-    - 방금 바꾼 간선은 tenure 반복 동안 다시 못 쓰게 tabu 목록에 등록합니다.
-    - aspiration: tabu 여도 지금까지의 best 보다 좋아지면 허용합니다.
-    - n 이 크면 모든 (i, j) 를 다 보는 게 느립니다 -> 랜덤 후보 몇백 개만 봐도 됩니다.
-    - tenure 기본값 예: n // 10 정도
+    At each iteration, pick the best non-tabu move among the 2-opt candidates,
+    even if it makes the tour longer (this is how it escapes local optima).
+    - Edges that were just changed are added to the tabu list for `tenure` iterations.
+    - Aspiration: a tabu move is allowed if it beats the best tour found so far.
+    - Checking every (i, j) is slow for large n, so a random sample of candidates is used.
+    - Default tenure on the order of n // 10.
 
-    [구현 메모 - 팀원 B]
-    tabu 속성  : move 로 '끊어진' 간선 (a,b), (c,e).
-                 이 간선을 tenure 반복 안에 다시 '이어 붙이는' move 는 금지 -> 방금 푼 교차로 되돌아가는 cycling 방지
-    후보 move  : 전체 2-opt 이웃이 n_candidates 이하면 전부, 크면 그중 n_candidates 개를 랜덤 추출
-    파라미터   : tenure = max(10, n // 10),  n_candidates = 10 * n  (berlin52/kroA100/a280 에서 비교 후 선택)
+    [Implementation notes]
+    tabu attribute : the edges (a,b), (c,e) REMOVED by a move.
+                                  Re-adding such an edge within `tenure` iterations is forbidden -> prevents cycling back
+    candidates     : all 2-opt neighbours if there are at most n_candidates, otherwise n_candidates random ones
+    parameters     : tenure = max(10, n // 10),  n_candidates = 10 * n  (chosen after tests on berlin52/kroA100/a280)
     """
     rng = random.Random(seed)
     n = len(init_tour)
@@ -57,7 +57,7 @@ def tabu_search(dist, init_tour, time_limit, seed, tenure=None, n_candidates=Non
 
     start = time.perf_counter()
     history = [(0.0, best_len)]
-    if n < 4:                      # 2-opt move 가 존재하지 않는 크기
+    if n < 4:                      # too small for any 2-opt move
         return best_tour, best_len, history
 
     if tenure is None:
@@ -71,7 +71,7 @@ def tabu_search(dist, init_tour, time_limit, seed, tenure=None, n_candidates=Non
     def edge(u, v):
         return (u, v) if u < v else (v, u)
 
-    tabu = {}                      # 간선 -> 이 반복 번호까지 tabu
+    tabu = {}                      # edge -> tabu until this iteration
     it = 0
     while time.perf_counter() - start < time_limit:
         it += 1
@@ -84,15 +84,15 @@ def tabu_search(dist, init_tour, time_limit, seed, tenure=None, n_candidates=Non
                 continue
             a, b, c, e = tour[i], tour[i + 1], tour[j], tour[(j + 1) % n]
             is_tabu = (tabu.get(edge(a, c), 0) >= it) or (tabu.get(edge(b, e), 0) >= it)
-            if is_tabu and cur_len + delta >= best_len:   # aspiration 미충족 -> 건너뜀
+            if is_tabu and cur_len + delta >= best_len:   # aspiration not met -> skip
                 continue
             best_move, best_delta = (i, j), delta
-        if best_move is None:      # 후보가 전부 tabu
+        if best_move is None:      # every candidate is tabu
             continue
 
         i, j = best_move
         a, b, c, e = tour[i], tour[i + 1], tour[j], tour[(j + 1) % n]
-        tabu[edge(a, b)] = it + tenure     # 끊은 간선은 tenure 동안 다시 못 붙임
+        tabu[edge(a, b)] = it + tenure     # removed edges cannot be re-added for `tenure` iterations
         tabu[edge(c, e)] = it + tenure
         apply_two_opt(tour, i, j)
         cur_len += best_delta
@@ -106,17 +106,17 @@ def tabu_search(dist, init_tour, time_limit, seed, tenure=None, n_candidates=Non
 def genetic_algorithm(dist, init_tour, time_limit, seed, pop_size=50,
                       mutation_rate=0.2, tournament_k=3, n_elite=2):
     """
-    개체군(경로 여러 개)을 crossover(OX 추천) + mutation(swap 또는 inversion) 으로 진화시킵니다.
-    - init_tour 를 개체 하나로 넣고, 나머지는 랜덤 경로로 채웁니다.
-    - proposal pilot 과 같이 'local search 없는 GA' 로 구현해 주세요
-      (local search 가 없어서 성능이 낮은 것 자체가 해석 포인트입니다).
+    Evolves a population of tours with crossover (OX) and mutation (inversion).
+    - init_tour is one individual; the rest of the population is random tours.
+    - Deliberately implemented WITHOUT local search, as in the proposal pilot
+        (its weaker performance is itself a finding; see experiments/ga_local_search.py).
 
-    [구현 메모 - 팀원 B]
-    선택      : tournament selection (k = 3)
-    교배      : Order Crossover (OX)
-    돌연변이  : inversion (구간 뒤집기), 확률 mutation_rate = 0.2
-    엘리트    : 상위 n_elite = 2 개는 그대로 다음 세대로 (best 가 절대 나빠지지 않음 -> 결과 <= NN 보장)
-    파라미터  : pop_size = 50, mutation_rate = 0.2, tournament_k = 3, n_elite = 2
+    [Implementation notes]
+    selection : tournament selection (k = 3)
+    crossover : Order Crossover (OX)
+    mutation  : inversion (reverse a segment), probability mutation_rate = 0.2
+    elitism   : the top n_elite = 2 survive unchanged (best never worsens -> result <= NN)
+    parameters: pop_size = 50, mutation_rate = 0.2, tournament_k = 3, n_elite = 2
     """
     rng = random.Random(seed)
     n = len(init_tour)
@@ -145,7 +145,7 @@ def genetic_algorithm(dist, init_tour, time_limit, seed, pop_size=50,
         child[i:j + 1] = p1[i:j + 1]
         used = set(p1[i:j + 1])
         pos = (j + 1) % n
-        for k in range(n):                       # p2 를 j+1 부터 순서대로 훑으며 빈칸 채우기
+        for k in range(n):                       # fill the gaps by scanning p2 from j+1 onwards
             city = p2[(j + 1 + k) % n]
             if city not in used:
                 child[pos] = city

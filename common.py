@@ -1,22 +1,22 @@
 """
 ================================================================
-파일   : common.py
-목적   : 모든 알고리즘과 실험이 같이 쓰는 공통 함수 모음입니다.
-         (데이터 읽기, 거리 계산, 경로 길이, 최적해 대비 gap 계산, 시간 측정)
-담당   : PM (완성되었습니다. 수정하지 말아 주세요)
-사용법 : 다른 파일에서 import 해서 씁니다.
+File    : common.py
+Purpose : Shared helpers used by every algorithm and experiment
+                   (data loading, distances, tour length, gap to optimum, timing).
+Author  : Chaewon Jeong (PM). Treat as read-only: all results depend on it.
+Usage   : import from other modules, e.g.
            from common import load_instance, tour_length, gap_percent
 
-           coords, dist = load_instance("berlin52")   # 데이터 읽기
-           length = tour_length(tour, dist)           # 경로 길이
-           gap = gap_percent(length, OPTIMA["berlin52"])  # 최적해 대비 몇 % 긴지
+           coords, dist = load_instance("berlin52")   # load data
+           length = tour_length(tour, dist)           # tour length
+           gap = gap_percent(length, OPTIMA["berlin52"])  # % above the optimum
 ================================================================
 
-[약속] 경로(tour)를 표현하는 방법
-- tour 는 도시 번호(0 ~ n-1)를 방문 순서대로 담은 list 이고, 길이는 n 입니다.
-- 마지막 도시에서 첫 도시로 돌아오는 간선은 자동으로 포함됩니다.
-  (tour 끝에 시작 도시를 다시 넣지 않습니다)
-  예: [0, 3, 1, 2]  ==  0 -> 3 -> 1 -> 2 -> 0
+[Convention] How a tour is represented
+- A tour is a list of city indices (0 .. n-1) in visiting order, of length n.
+- The closing edge from the last city back to the first is always included
+    (the start city is NOT repeated at the end).
+    e.g. [0, 3, 1, 2]  ==  0 -> 3 -> 1 -> 2 -> 0
 """
 import math
 import os
@@ -24,7 +24,7 @@ import time
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
-# TSPLIB 공식 최적해 (gap 계산용 정답지입니다)
+# Official TSPLIB optimal tour lengths (ground truth for the gap)
 OPTIMA = {
     "burma14": 3323,
     "berlin52": 7542,
@@ -35,15 +35,15 @@ OPTIMA = {
 
 
 # ----------------------------------------------------------------------
-# 데이터 읽기
+# Data loading
 # ----------------------------------------------------------------------
 def load_instance(name):
     """
-    data/ 폴더의 TSPLIB .tsp 파일을 읽어서 (coords, dist) 를 돌려줍니다.
-      coords : [(x, y), ...]          길이 n (그림 그릴 때 사용)
-      dist   : n x n 정수 거리 행렬     dist[i][j] = i -> j 거리
-    거리는 TSPLIB 공식 규칙(EUC_2D는 반올림, GEO는 지구 곡면 거리)대로 계산하므로
-    OPTIMA 값과 정확히 비교할 수 있습니다.
+    Reads a TSPLIB .tsp file from data/ and returns (coords, dist).
+        coords : [(x, y), ...]          length n (used for plotting)
+        dist   : n x n integer matrix    dist[i][j] = distance i -> j
+    Distances follow the official TSPLIB rules (EUC_2D rounded, GEO great-circle),
+    so results compare exactly with the values in OPTIMA.
     """
     path = os.path.join(DATA_DIR, name + ".tsp")
     coords, edge_type, reading = [], None, False
@@ -65,7 +65,7 @@ def load_instance(name):
     elif edge_type == "GEO":
         dist_fn = _geo
     else:
-        raise ValueError(f"지원하지 않는 EDGE_WEIGHT_TYPE 입니다: {edge_type}")
+        raise ValueError(f"Unsupported EDGE_WEIGHT_TYPE: {edge_type}")
 
     n = len(coords)
     dist = [[0 if i == j else dist_fn(coords[i], coords[j]) for j in range(n)]
@@ -84,7 +84,7 @@ def _geo_rad(v):
 
 
 def _geo(a, b):
-    # TSPLIB 문서의 GEO 공식 그대로입니다 (x = 위도, y = 경도)
+    # GEO formula exactly as in the TSPLIB documentation (x = latitude, y = longitude)
     R = 6378.388
     lat_a, lon_a = _geo_rad(a[0]), _geo_rad(a[1])
     lat_b, lon_b = _geo_rad(b[0]), _geo_rad(b[1])
@@ -95,30 +95,30 @@ def _geo(a, b):
 
 
 def sub_instance(dist, k):
-    """앞 k개 도시만 잘라낸 거리 행렬입니다 (실험 1에서 n을 늘려가며 쓸 때 사용)"""
+    """Distance matrix of the first k cities only (used by Experiment 1 to grow n)"""
     return [row[:k] for row in dist[:k]]
 
 
 # ----------------------------------------------------------------------
-# 경로 관련
+# Tour helpers
 # ----------------------------------------------------------------------
 def tour_length(tour, dist):
-    """순환 경로의 총 길이입니다 (마지막 -> 처음 간선 포함)"""
+    """Total length of the closed tour (including the last -> first edge)"""
     return sum(dist[tour[i - 1]][tour[i]] for i in range(len(tour)))
 
 
 def is_valid_tour(tour, n):
-    """모든 도시를 정확히 한 번씩 방문하는지 확인합니다"""
+    """True if every city is visited exactly once"""
     return len(tour) == n and sorted(tour) == list(range(n))
 
 
 def gap_percent(length, optimum):
-    """최적해 대비 몇 % 더 긴지 계산합니다"""
+    """Percentage by which `length` exceeds the optimum"""
     return 100.0 * (length - optimum) / optimum
 
 
 class Timer:
-    """with Timer() as t: ...  블록이 끝나면 t.elapsed 에 걸린 시간(초)이 들어 있습니다"""
+    """with Timer() as t: ...  After the block, t.elapsed holds the elapsed seconds"""
 
     def __enter__(self):
         self.start = time.perf_counter()

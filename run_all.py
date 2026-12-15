@@ -1,21 +1,21 @@
 """
 ================================================================
-파일   : run_all.py
-목적   : 실험 1~3 을 한 번에 실행하고, 결과 표(CSV)와 그래프(PNG)를 results/ 폴더에 저장합니다.
-           실험 1: Brute Force vs Held-Karp, 도시 수가 늘 때 실행 시간 (berlin52 앞 k개 도시)
-           실험 2: 6개 알고리즘 x 5개 데이터, 최적해 대비 gap 비교 (같은 시작점, 같은 시간, seed 10개)
-           실험 3: SA 분석 (온도 변화, 냉각 속도별 품질) (kroA100)
-담당   : PM (완성되었습니다). 본 실험 실행은 팀원 B 가 합니다.
-사용법 : 터미널에서 실행합니다.
-           python run_all.py --quick   # 먼저 1~2분짜리로 에러가 없는지 확인 (이 숫자는 보고서에 쓰지 않습니다)
-           python run_all.py           # 본 실험 (약 25분)
-           python run_all.py --only 2  # 실험 2만 실행
-         실행 전에 python check.py 가 "모두 통과!" 인지 먼저 확인해 주세요.
-         (구현되지 않은 알고리즘은 실험에서 자동으로 빠집니다)
+File    : run_all.py
+Purpose : Runs Experiments 1-3 and writes tables (CSV) and figures (PNG) to results/.
+                       Exp 1: Brute Force vs Held-Karp, runtime as n grows (first k cities of berlin52)
+                       Exp 2: 6 algorithms x 5 instances, gap to optimum (same start, same time, 10 seeds)
+                       Exp 3: SA analysis (temperature trace, cooling speed vs quality) (kroA100)
+Author  : Chaewon Jeong (PM). The final run was executed by Hyeonbin Kim on one machine.
+Usage   : run from the repository root:
+                       python run_all.py --quick   # 1-2 min smoke test (do not report these numbers)
+                       python run_all.py           # full experiments (~25 min)
+                       python run_all.py --only 2  # Experiment 2 only
+                   Run python check.py first and make sure it prints "All checks passed!".
+                   (Algorithms that are not implemented are skipped automatically.)
 
-[중요] 본 실험은 한 사람이 한 컴퓨터에서 한 번에 실행해 주세요 (실행 시간 비교의 공정성).
-       실행하는 동안 다른 무거운 프로그램은 끄고, 노트북이면 전원을 연결해 주세요.
-       실험 조건(데이터, 시간, seed 수)을 바꾸려면 아래 "실험 설정" 부분만 고치면 됩니다.
+[Important] Run the full experiments in one session on one machine (fair runtime comparison).
+                   Close other heavy programs; on a laptop, keep it plugged in.
+                   To change the setup (instances, time, number of seeds), edit only the settings block below.
 ================================================================
 """
 import argparse
@@ -35,17 +35,17 @@ from algorithms.metaheuristics import tabu_search, genetic_algorithm  # noqa: E4
 from algorithms.aco import ant_colony  # noqa: E402
 
 # ----------------------------------------------------------------------
-# 실험 설정 (조건을 바꾸려면 여기만 고치면 됩니다)
+# Experiment settings (edit only here)
 # ----------------------------------------------------------------------
 INSTANCES = ["burma14", "berlin52", "kroA100", "ch150", "a280"]
-TIME_BUDGET = {"burma14": 1, "berlin52": 3, "kroA100": 5, "ch150": 7, "a280": 10}  # 초
+TIME_BUDGET = {"burma14": 1, "berlin52": 3, "kroA100": 5, "ch150": 7, "a280": 10}  # seconds
 N_SEEDS = 10
 
-EXP1_INSTANCE = "berlin52"   # 앞 k개 도시만 잘라서 사용합니다
+EXP1_INSTANCE = "berlin52"   # uses only the first k cities
 EXP1_K_MIN = 6
-EXP1_BF_MAX = 11             # Brute Force 는 n=11 까지 (12는 약 30초, 13은 수 분 걸립니다)
-EXP1_HK_MAX = 20             # Held-Karp 는 n=20 까지 (메모리 수백 MB 사용)
-EXP1_STOP_SEC = 120          # 한 번 실행이 이보다 오래 걸리면 그 알고리즘은 더 키우지 않습니다
+EXP1_BF_MAX = 11             # Brute Force up to n=11 (12 takes ~30 s, 13 several minutes)
+EXP1_HK_MAX = 20             # Held-Karp up to n=20 (uses hundreds of MB)
+EXP1_STOP_SEC = 120          # stop growing n for an algorithm once a run exceeds this
 
 EXP3_INSTANCE = "kroA100"
 EXP3_COOL_FRACS = [0.1, 0.3, 1.0, 3.0]
@@ -57,7 +57,7 @@ METAHEURISTICS = {
     "ACO": ant_colony,
 }
 
-# 그래프 색: 알고리즘마다 고정합니다 (그래프가 달라도 같은 알고리즘은 같은 색)
+# Plot colours: fixed per algorithm, so the same algorithm has the same colour in every figure
 COLOR = {
     "SA": "#2a78d6", "Tabu": "#eb6834", "GA": "#1baf7a", "ACO": "#eda100",
     "NN": "#e87ba4", "2-opt": "#008300",
@@ -70,7 +70,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
 
 
 # ----------------------------------------------------------------------
-# 공통 유틸
+# Shared utilities
 # ----------------------------------------------------------------------
 def write_csv(name, rows):
     path = os.path.join(OUT, name)
@@ -78,7 +78,7 @@ def write_csv(name, rows):
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
-    print(f"  저장: results/{name}")
+    print(f"  saved: results/{name}")
 
 
 def style_axes(ax):
@@ -100,11 +100,11 @@ def save_fig(fig, name):
     fig.tight_layout()
     fig.savefig(os.path.join(OUT, name), dpi=160)
     plt.close(fig)
-    print(f"  저장: results/{name}")
+    print(f"  saved: results/{name}")
 
 
 def available_metaheuristics():
-    """구현되지 않은(NotImplementedError) 알고리즘은 자동으로 제외합니다"""
+    """Algorithms that raise NotImplementedError are excluded automatically"""
     _, d = load_instance("burma14")
     nn, _ = nearest_neighbor(d)
     ok = {}
@@ -113,15 +113,15 @@ def available_metaheuristics():
             fn(d, nn, 0.05, 0)
             ok[name] = fn
         except NotImplementedError:
-            print(f"  ({name} 가 구현되지 않아 이번 실험에서 제외합니다)")
+            print(f"  ({name}  is not implemented; skipped in this run)")
     return ok
 
 
 # ----------------------------------------------------------------------
-# 실험 1: Exact 알고리즘의 한계 (n이 커질 때 실행 시간)
+# Experiment 1: limits of exact algorithms (runtime as n grows)
 # ----------------------------------------------------------------------
 def exp1(quick):
-    print("\n=== 실험 1: Brute Force vs Held-Karp ===")
+    print("\n=== Experiment 1: Brute Force vs Held-Karp ===")
     _, full = load_instance(EXP1_INSTANCE)
     bf_max = 9 if quick else EXP1_BF_MAX
     hk_max = 14 if quick else EXP1_HK_MAX
@@ -133,23 +133,23 @@ def exp1(quick):
                 with Timer() as t:
                     tour, length = fn(dist)
             except NotImplementedError:
-                print(f"  ({algo} 가 구현되지 않아 건너뜁니다)")
+                print(f"  ({algo}  is not implemented; skipped)")
                 break
-            assert tour_length(tour, dist) == length, f"{algo} 가 반환한 length 가 실제 경로 길이와 다릅니다 (k={k})"
+            assert tour_length(tour, dist) == length, f"{algo}  returned a length that differs from the actual tour length (k={k})"
             rows.append({"algo": algo, "n": k, "length": length, "time_sec": round(t.elapsed, 6)})
             print(f"  {algo:10s} n={k:2d}  length={length:6d}  {t.elapsed:9.4f}s")
             if t.elapsed > EXP1_STOP_SEC:
-                print(f"  {algo}: {EXP1_STOP_SEC}초를 넘어서 여기서 중단합니다")
+                print(f"  {algo}: {EXP1_STOP_SEC} s exceeded; stopping here")
                 break
     if not rows:
         return
 
-    # 정확성 교차검증: 같은 n 에서 두 알고리즘의 길이가 같아야 합니다
+    # Cross-check: both algorithms must return the same length for the same n
     bf = {r["n"]: r["length"] for r in rows if r["algo"] == "BruteForce"}
     hk = {r["n"]: r["length"] for r in rows if r["algo"] == "HeldKarp"}
     for k in sorted(set(bf) & set(hk)):
-        status = "OK" if bf[k] == hk[k] else "!!! 불일치 !!!"
-        print(f"  검증 n={k}: BF={bf[k]} HK={hk[k]} {status}")
+        status = "OK" if bf[k] == hk[k] else "!!! MISMATCH !!!"
+        print(f"  check n={k}: BF={bf[k]} HK={hk[k]} {status}")
     write_csv("exp1_exact.csv", rows)
 
     fig, ax = plt.subplots(figsize=(7, 4.5))
@@ -170,10 +170,10 @@ def exp1(quick):
 
 
 # ----------------------------------------------------------------------
-# 실험 2: 해 품질 비교 (모든 인스턴스 x 모든 알고리즘)
+# Experiment 2: solution quality (all instances x all algorithms)
 # ----------------------------------------------------------------------
 def exp2(quick):
-    print("\n=== 실험 2: 해 품질 비교 ===")
+    print("\n=== Experiment 2: solution quality ===")
     metas = available_metaheuristics()
     n_seeds = 2 if quick else N_SEEDS
     scale = 0.2 if quick else 1.0
@@ -189,7 +189,7 @@ def exp2(quick):
                         "length": length, "gap_pct": round(gap_percent(length, opt), 4),
                         "time_sec": round(sec, 6)})
 
-        # Exact (작은 인스턴스만 실행)
+        # Exact (small instances only)
         if n <= 16:
             try:
                 with Timer() as t:
@@ -198,7 +198,7 @@ def exp2(quick):
             except NotImplementedError:
                 pass
 
-        # Greedy / Local search (매번 같은 결과라 1번만 실행)
+        # Greedy / local search (deterministic, so run once)
         with Timer() as t:
             nn_tour, nn_len = nearest_neighbor(dist)
         record("NN", 0, nn_len, t.elapsed)
@@ -208,13 +208,13 @@ def exp2(quick):
         record("2-opt", 0, to_len, t.elapsed)
         best_tours[(inst, "2-opt")] = to_tour
 
-        # Metaheuristics: 같은 NN 시작점, 같은 시간, seed 10개로 실행
+        # Metaheuristics: same NN start, same time budget, 10 seeds
         for algo, fn in metas.items():
             best = None
             for seed in range(n_seeds):
                 with Timer() as t:
                     tour, length, hist = fn(dist, nn_tour, budget, seed)
-                assert tour_length(tour, dist) == length, f"{algo} 가 반환한 length 가 실제 경로 길이와 다릅니다"
+                assert tour_length(tour, dist) == length, f"{algo}  returned a length that differs from the actual tour length"
                 record(algo, seed, length, t.elapsed)
                 if best is None or length < best[1]:
                     best = (tour, length)
@@ -228,7 +228,7 @@ def exp2(quick):
 
     write_csv("exp2_raw.csv", raw)
 
-    # 요약표: 평균 ± 표준편차
+    # Summary table: mean ± std
     summary = []
     for inst in INSTANCES:
         for algo in ["HeldKarp", "NN", "2-opt"] + list(metas):
@@ -246,7 +246,7 @@ def exp2(quick):
             })
     write_csv("exp2_summary.csv", summary)
 
-    # 그래프 1: n에 따른 gap (평균 ± std)
+    # Figure 1: gap vs n (mean ± std)
     ns = {inst: load_instance(inst)[1].__len__() for inst in INSTANCES}
     fig, ax = plt.subplots(figsize=(8, 5))
     for algo in ["NN", "2-opt"] + list(metas):
@@ -266,7 +266,7 @@ def exp2(quick):
     style_axes(ax)
     save_fig(fig, "exp2_gap_vs_n.png")
 
-    # 그래프 2: convergence curve 비교 (EXP3_INSTANCE, seed 0)
+    # Figure 2: convergence curves (EXP3_INSTANCE, seed 0)
     fig, ax = plt.subplots(figsize=(8, 5))
     opt = OPTIMA[EXP3_INSTANCE]
     for algo in metas:
@@ -283,7 +283,7 @@ def exp2(quick):
     style_axes(ax)
     save_fig(fig, "exp2_convergence.png")
 
-    # 그래프 3: 경로 그림 (NN vs 2-opt vs SA best)
+    # Figure 3: route maps (NN vs 2-opt vs best SA)
     coords, dist = load_instance(EXP3_INSTANCE)
     algos = [a for a in ("NN", "2-opt", "SA") if (EXP3_INSTANCE, a) in best_tours]
     fig, axes = plt.subplots(1, len(algos), figsize=(5 * len(algos), 5))
@@ -304,17 +304,17 @@ def exp2(quick):
 
 
 # ----------------------------------------------------------------------
-# 실험 3: SA 동작 분석 (온도/냉각 속도)
+# Experiment 3: SA behaviour (temperature / cooling speed)
 # ----------------------------------------------------------------------
 def exp3(quick):
-    print("\n=== 실험 3: SA 분석 ===")
+    print("\n=== Experiment 3: SA analysis ===")
     _, dist = load_instance(EXP3_INSTANCE)
     opt = OPTIMA[EXP3_INSTANCE]
     nn_tour, _ = nearest_neighbor(dist)
     budget = TIME_BUDGET[EXP3_INSTANCE] * (0.2 if quick else 1.0)
     n_seeds = 2 if quick else N_SEEDS
 
-    # (a) 한 번의 실행에서 현재 길이 / best / 온도 변화
+    # (a) one run: current length / best / temperature over time
     trace = []
     simulated_annealing(dist, nn_tour, budget, seed=0, trace=trace)
     write_csv("exp3_sa_trace.csv",
@@ -338,7 +338,7 @@ def exp3(quick):
         style_axes(ax)
     save_fig(fig, "exp3_sa_trace.png")
 
-    # (b) 냉각 속도 비교
+    # (b) cooling speed comparison
     rows = []
     for cf in EXP3_COOL_FRACS:
         for seed in range(n_seeds):
@@ -372,8 +372,8 @@ def exp3(quick):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--quick", action="store_true", help="동작 확인용 짧은 실행")
-    p.add_argument("--only", type=int, choices=[1, 2, 3], help="실험 하나만 실행")
+    p.add_argument("--quick", action="store_true", help="short smoke-test run")
+    p.add_argument("--only", type=int, choices=[1, 2, 3], help="run a single experiment")
     args = p.parse_args()
     os.makedirs(OUT, exist_ok=True)
     if args.only in (None, 1):
@@ -382,4 +382,4 @@ if __name__ == "__main__":
         exp2(args.quick)
     if args.only in (None, 3):
         exp3(args.quick)
-    print("\n완료되었습니다. results/ 폴더를 확인해 주세요.")
+    print("\nDone. See the results/ folder.")

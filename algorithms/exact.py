@@ -1,19 +1,19 @@
 """
 ================================================================
-파일   : algorithms/exact.py
-목적   : 항상 최적해를 찾는 Exact 알고리즘 2개입니다.
+File    : algorithms/exact.py
+Purpose : Two exact algorithms that always return an optimal tour.
            - Brute Force   (naive, O(n!))
            - Held-Karp DP  (sophisticated, O(n^2 * 2^n))
-담당   : 팀원 A  ← 두 함수의 내부를 구현해 주세요
-사용법 : 1) 아래 두 함수의 "raise NotImplementedError" 줄을 지우고 알고리즘을 작성합니다.
-         2) 터미널에서  python check.py exact  를 실행해서 "모두 통과!"가 나오면 완료입니다.
+Author  : Hyojin Lim
+Usage   : from algorithms.exact import brute_force, held_karp
+                   Verified with:  python check.py exact
 ================================================================
 
-[약속] 두 함수 모두 아래 형식을 지켜 주세요 (바꾸면 실험 코드와 연결되지 않습니다)
-  입력 : dist   n x n 거리 행렬 (common.load_instance 결과)
-  출력 : (tour, length)
-         tour   = 0번 도시에서 시작하는 길이 n 의 list   예: [0, 4, 2, 1, 3]
-         length = common.tour_length(tour, dist) 와 같은 값
+[Interface] Both functions follow the same contract (used by the experiment scripts)
+    input  : dist   n x n distance matrix (from common.load_instance)
+    output : (tour, length)
+                    tour   = list of length n starting at city 0   e.g. [0, 4, 2, 1, 3]
+                    length = equal to common.tour_length(tour, dist)
 """
 from array import array
 from itertools import permutations
@@ -23,10 +23,10 @@ from common import tour_length
 
 def brute_force(dist):
     """
-    모든 순서를 다 확인해서 최적 경로를 찾습니다.
-    - 0번 도시는 고정하고 나머지 (n-1)! 개 순서만 확인하면 됩니다.
-    - 힌트: itertools.permutations
-    - n = 11 정도까지만 현실적으로 돌아갑니다 (이게 실험 1 의 포인트입니다).
+    Finds the optimal tour by checking every ordering.
+    - City 0 is fixed, so only the (n-1)! orderings of the rest are checked.
+    - Uses itertools.permutations.
+    - Only practical up to about n = 11 (the point of Experiment 1).
     """
     n = len(dist)
     if n == 0:
@@ -49,11 +49,11 @@ def brute_force(dist):
 
 def held_karp(dist):
     """
-    Held-Karp 동적 계획법, O(n^2 * 2^n)
-    - dp[(S, j)] = 0번에서 출발해 집합 S 의 도시를 모두 방문하고 j 에서 끝나는 최단 거리
-    - 집합 S 는 비트마스크(int)로 표현하면 빠릅니다.
-    - 경로를 복원하려면 parent 도 같이 저장해야 합니다 (길이만 구하면 안 됩니다).
-    - 정답 체크: burma14 전체로 돌렸을 때 length == 3323
+    Held-Karp dynamic programming, O(n^2 * 2^n)
+    - dp[(S, j)] = shortest path that starts at city 0, visits every city in S and ends at j
+    - The set S is encoded as a bitmask (int).
+    - Parent pointers are stored so the tour itself can be reconstructed.
+    - Sanity check: on the full burma14, length == 3323
     """
     n = len(dist)
     if n == 0:

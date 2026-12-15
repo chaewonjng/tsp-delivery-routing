@@ -1,6 +1,6 @@
 # ================================================================
-# 파일   : algorithms/__init__.py
-# 목적   : algorithms 폴더를 Python 패키지로 인식시키기 위한 빈 파일입니다.
-#          이 파일이 있어야 "from algorithms.sa import ..." 같은 import 가 됩니다.
-# 사용법 : 건드리지 않으셔도 됩니다. 삭제하지 말아 주세요.
+# File    : algorithms/__init__.py
+# Purpose : Empty file that makes `algorithms` a Python package,
+#           so imports such as "from algorithms.sa import ..." work.
+# Usage   : Do not delete.
 # ================================================================

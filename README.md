@@ -3,13 +3,12 @@
 ### Choosing between exact, greedy and metaheuristic route planners: how much route quality you get for each second of computation
 
 > **Course:** Algorithms (DCCS309) · **Team A2:** Chaewon Jeong (PM), Hyojin Lim, Hyeonbin Kim
-> **This repository:** Chaewon Jeong's individual submission. It contains the full team codebase plus my own write-up, the Experiment 4 (multi-truck) code and results, and an extra GA + local search experiment.
+> **This repository:** Chaewon Jeong's individual submission: the team codebase, this write-up, Experiment 4 (multi-truck) and an extra GA + local search experiment.
 
 | | |
 |---|---|
 | 🎬 **Presentation video** | **https://www.youtube.com/watch?v=gxYwUeb-q8w** |
 | 🖥️ **Interactive demo** | https://tsp-route-lab.netlify.app/ |
-| 📂 **Team repository** | `chaewonjng/algorithm-a2-project-tsp` (private, course team repo) |
 
 [![Presentation video](https://img.youtube.com/vi/gxYwUeb-q8w/hqdefault.jpg)](https://www.youtube.com/watch?v=gxYwUeb-q8w)
 
@@ -318,7 +317,7 @@ As an illustration (assumed figures): a 100 km/day NN route at ₩1,000/km would
 ```bash
 pip install matplotlib            # the only dependency (Python 3)
 
-python check.py                   # unit checks: validity + known optima; ends with "모두 통과!" (all passed)
+python check.py                   # unit checks: validity + known optima; ends with "All checks passed!"
 python run_all.py --quick         # 1–2 min smoke test (numbers not for reporting)
 python run_all.py                 # Experiments 1–3, about 25 min → results/exp*.csv, *.png
 python vrp_split.py               # Experiment 4, about 1–2 min → results/vrp_*.csv/png/json
@@ -352,15 +351,8 @@ For timing fairness, run the full experiments in one session on one machine with
 ├── results/                   all CSVs and figures referenced above
 ├── demo/data.json             preprocessed data for the web demo
 └── docs/
-    ├── RESULTS_ko.md          full results & interpretation (Korean, team master document)
-    ├── presentation_script_ko_en.md   final presentation script (Korean review + English delivery)
-    ├── SCRIPT_GUIDE_ko.md     slide plan & script guidelines I wrote for the team
-    ├── DEMO_GUIDE_ko.md       demo site specification I wrote for the team
-    ├── proposal_A2.pdf        project proposal
-    └── team/                  original team README, task list, progress notes
+    └── proposal_A2.pdf        project proposal (hypotheses checked in Section 11)
 ```
-
-Code comments are in Korean, because the codebase was written as a team onboarding resource. Function names, signatures and this write-up are in English.
 
 ## 15. References
 

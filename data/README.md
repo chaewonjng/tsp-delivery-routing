@@ -1,15 +1,15 @@
-# data 폴더 안내
+# Data
 
-> **목적**: 실험에 쓰는 TSP 데이터 5개입니다. TSPLIB(표준 TSP 벤치마크)에서 받은 원본 그대로입니다.
-> **사용법**: 직접 열 필요 없습니다. 코드에서 `load_instance("berlin52")`처럼 이름으로 불러옵니다.
-> **주의**: `.tsp` 파일은 표준 형식이라 수정하지 말아 주세요. 정제(cleaning)는 필요 없습니다.
+Five TSP instances from TSPLIB (the standard TSP benchmark library), unmodified. Code loads them by name, e.g. `load_instance("berlin52")`. The `.tsp` files use the standard format and need no cleaning, so do not edit them.
 
-| 파일 | 도시 수 | 공식 최적해 | 무엇인가 | 어디에 쓰나 |
+| File | Cities | Official optimum | What it is | Used in |
 |---|---|---|---|---|
-| `burma14.tsp` | 14 | 3323 | 미얀마 실제 도시 (위경도) | 실험 2, Held-Karp 정답 체크 |
-| `berlin52.tsp` | 52 | 7542 | 베를린 실제 지점 | 실험 1 (앞 k개 도시만 사용), 실험 2, check.py |
-| `kroA100.tsp` | 100 | 21282 | 랜덤 배치 표준 문제 | 실험 2, 실험 3, SA 애니메이션 |
-| `ch150.tsp` | 150 | 6528 | 표준 문제 | 실험 2 |
-| `a280.tsp` | 280 | 2579 | 실제 회로기판 드릴 구멍 위치 | 실험 2 (가장 큰 문제) |
+| `burma14.tsp` | 14 | 3323 | Real cities in Myanmar (latitude/longitude) | Exp 2, Held-Karp sanity check |
+| `berlin52.tsp` | 52 | 7542 | Real locations in Berlin | Exp 1 (first k cities), Exp 2, check.py |
+| `kroA100.tsp` | 100 | 21282 | Standard random-placement instance | Exp 2, Exp 3, Exp 4, SA animation |
+| `ch150.tsp` | 150 | 6528 | Standard instance | Exp 2 |
+| `a280.tsp` | 280 | 2579 | Drill-hole positions on a real circuit board | Exp 2, Exp 4 (largest instance) |
 
-공식 최적해는 `common.py`의 `OPTIMA`에 들어 있고, "최적해보다 몇 % 긴가(gap)"를 계산하는 정답지로 씁니다.
+The official optima are stored in `OPTIMA` in `common.py` and serve as ground truth for the gap ("how many % longer than optimal").
+
+Source: Reinelt, G. (1991). TSPLIB: A traveling salesman problem library. *ORSA Journal on Computing*, 3(4), 376–384. http://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/

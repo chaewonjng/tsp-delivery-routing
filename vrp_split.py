@@ -1,28 +1,28 @@
 """
 ================================================================
-파일   : vrp_split.py
-목적   : TSP 경로를 실제 배송 계획(트럭 여러 대)으로 바꿔 보는 추가 실험입니다.
-         물류에서 쓰는 "Route-first, Cluster-second" 방식입니다.
-           1) Route first   : 모든 배송지를 도는 큰 경로 하나를 구합니다 (NN / 2-opt / SA).
-           2) Cluster second: 창고에서 출발해 그 경로 순서대로 배송하다가,
-                              트럭이 꽉 차면(Q곳) 창고로 돌아가고 다음 트럭이 이어서 출발합니다.
-         같은 방식으로 나누므로, 결과 차이는 순수하게 "처음 경로의 품질" 차이입니다.
-담당   : 정채원
-사용법 : python vrp_split.py            # 약 1~2분, results/ 에 CSV, 그래프, 데모용 JSON 저장
-         python vrp_split.py --quick    # 동작 확인용 (몇 초)
-         python vrp_split.py --figures-only   # 실험은 다시 돌리지 않고 지도 그림만 다시 그림
-결과   : results/vrp_split.csv      적재량별 트럭 수, 총 주행 거리, NN 대비 단축률 (실험 4 공식 수치)
-         results/vrp_distance.png   적재량별 총 주행 거리 막대그래프
-         results/vrp_routes.png     NN 기반 vs SA 기반 트럭 경로 지도
-         results/vrp_demo.json      트럭 배송 데모용 데이터 (좌표, 창고, 적재량별 트럭 경로)
+File    : vrp_split.py
+Purpose : Experiment 4. Turns a TSP tour into a multi-truck delivery plan,
+                   using the "route-first, cluster-second" approach from logistics.
+                       1) Route first   : build one giant tour over all stops (NN / 2-opt / SA).
+                       2) Cluster second: leave the depot and deliver in tour order; when a truck is full
+                                                             (Q stops), it returns to the depot and the next truck continues.
+                   The split is identical for all algorithms, so differences come only from tour quality.
+Author  : Chaewon Jeong
+Usage   : python vrp_split.py            # ~1-2 min; writes CSV, figures and demo JSON to results/
+                   python vrp_split.py --quick    # smoke test (a few seconds)
+                   python vrp_split.py --figures-only   # redraw the maps without re-running the experiment
+Outputs : results/vrp_split.csv      trucks, total distance and saving vs NN per capacity (official Exp 4 numbers)
+                   results/vrp_distance.png   bar chart of total distance per capacity
+                   results/vrp_routes.png     map of NN-based vs SA-based truck routes
+                   results/vrp_demo.json      data for the truck demo (coordinates, depot, truck routes per capacity)
 ================================================================
 
-[가정] (보고서에 그대로 적어 주세요)
-  - 창고: 모든 배송지 좌표의 중심에 가장 가까운 지점 1곳
-  - 물량: 배송지 1곳 = 짐 1개 (모두 같은 크기)
-          -> 트럭 적재량 Q = 트럭 1대가 들르는 최대 배송지 수
-  - 트럭 대수: 배송지 수 / Q 를 올림 (어느 경로든 같음) -> 비교 핵심은 "같은 대수로 총 몇 km 달리나"
-  - 경로 방향: 큰 경로를 정방향/역방향 두 가지로 나눠 보고 더 짧은 쪽을 씀 (모든 알고리즘에 동일하게 적용)
+[Assumptions]
+    - Depot: the stop closest to the centroid of all stops
+    - Demand: one unit per stop (all parcels the same size)
+                    -> truck capacity Q = maximum number of stops per truck
+    - Trucks: ceil(customers / Q), identical for every tour -> the comparison is total distance for the same fleet
+    - Direction: the giant tour is split both forwards and backwards and the shorter plan is used (same for all algorithms)
 """
 import argparse
 import csv
@@ -40,13 +40,13 @@ from algorithms.heuristics import nearest_neighbor, two_opt  # noqa: E402
 from algorithms.sa import simulated_annealing  # noqa: E402
 
 # ----------------------------------------------------------------------
-# 실험 설정
+# Experiment settings
 # ----------------------------------------------------------------------
 INSTANCES = ["kroA100", "a280"]
-TIME_BUDGET = {"kroA100": 5, "a280": 10}      # run_all.py 실험 2와 같은 시간
-CAPACITIES = [10, 20, 40]                      # 트럭 1대가 들르는 최대 배송지 수
-N_SEEDS = 5                                    # SA 반복 횟수
-MAP_INSTANCE, MAP_Q = "kroA100", 20            # 지도 그림에 쓸 데이터와 적재량
+TIME_BUDGET = {"kroA100": 5, "a280": 10}      # same budget as Experiment 2 in run_all.py
+CAPACITIES = [10, 20, 40]                      # max stops per truck
+N_SEEDS = 5                                    # number of SA runs
+MAP_INSTANCE, MAP_Q = "kroA100", 20            # instance and capacity used for the map figure
 
 ALGOS = ["NN", "2-opt", "SA"]
 COLOR = {"NN": "#e87ba4", "2-opt": "#008300", "SA": "#2a78d6"}
@@ -60,7 +60,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
 # Route-first, Cluster-second
 # ----------------------------------------------------------------------
 def pick_depot(coords):
-    """모든 배송지 좌표의 중심에 가장 가까운 지점을 창고로 정합니다"""
+    """Choose the stop closest to the centroid of all stops as the depot"""
     cx = sum(x for x, _ in coords) / len(coords)
     cy = sum(y for _, y in coords) / len(coords)
     return min(range(len(coords)), key=lambda i: (coords[i][0] - cx) ** 2 + (coords[i][1] - cy) ** 2)
@@ -68,12 +68,12 @@ def pick_depot(coords):
 
 def split_tour(tour, depot, Q, dist):
     """
-    큰 경로(tour)를 창고에서 시작하도록 돌린 뒤, 순서대로 Q곳씩 끊어 트럭 경로로 나눕니다.
-    정방향/역방향 중 총 거리가 짧은 쪽을 돌려줍니다.
-    반환: (트럭 경로 목록, 총 주행 거리)   트럭 경로 = [depot, c1, c2, ..., depot]
+    Rotate the giant tour to start at the depot, then cut it into consecutive chunks of Q stops.
+    Both directions are tried and the plan with the shorter total distance is returned.
+    Returns: (list of truck routes, total distance)   truck route = [depot, c1, c2, ..., depot]
     """
     k = tour.index(depot)
-    customers = tour[k + 1:] + tour[:k]          # 창고 다음부터 한 바퀴 순서
+    customers = tour[k + 1:] + tour[:k]          # stops in tour order, starting after the depot
     best = None
     for order in (customers, customers[::-1]):
         routes = [[depot] + order[i:i + Q] + [depot] for i in range(0, len(order), Q)]
@@ -84,15 +84,15 @@ def split_tour(tour, depot, Q, dist):
 
 
 def check_split(routes, depot, n, Q):
-    """모든 배송지를 정확히 한 번씩 방문하고, 트럭마다 Q곳 이하인지 확인합니다"""
+    """Checks every stop is visited exactly once and no truck exceeds Q stops"""
     visited = [c for r in routes for c in r[1:-1]]
-    assert sorted(visited) == sorted(set(range(n)) - {depot}), "배송지 누락 또는 중복"
-    assert all(len(r) - 2 <= Q for r in routes), "적재량 초과"
-    assert all(r[0] == depot and r[-1] == depot for r in routes), "창고에서 출발/도착하지 않음"
+    assert sorted(visited) == sorted(set(range(n)) - {depot}), "missing or duplicated stop"
+    assert all(len(r) - 2 <= Q for r in routes), "capacity exceeded"
+    assert all(r[0] == depot and r[-1] == depot for r in routes), "route does not start/end at the depot"
 
 
 # ----------------------------------------------------------------------
-# 실험
+# Experiment
 # ----------------------------------------------------------------------
 def style_axes(ax):
     ax.set_facecolor(SURFACE)
@@ -113,11 +113,11 @@ def save_fig(fig, name):
     fig.tight_layout()
     fig.savefig(os.path.join(OUT, name), dpi=160)
     plt.close(fig)
-    print(f"  저장: results/{name}")
+    print(f"  saved: results/{name}")
 
 
 def _hull(points):
-    """볼록 껍질 (트럭이 맡은 구역을 칠할 때 사용)"""
+    """Convex hull (used to shade the area served by each truck)"""
     pts = sorted(set(map(tuple, points)))
     if len(pts) < 3:
         return pts
@@ -136,7 +136,7 @@ def _hull(points):
 
 
 def draw_route_maps(demo):
-    """트럭 경로 지도: NN / 2-opt / SA 기반 계획을 나란히 (results/vrp_demo.json 의 seed 0 경로 사용)"""
+    """Truck route maps: NN / 2-opt / SA-based plans side by side (seed-0 routes from results/vrp_demo.json)"""
     inst = demo["instances"][MAP_INSTANCE]
     xy, depot = inst["xy"], inst["depot"]
     plans = inst["plans"][str(MAP_Q)]
@@ -148,11 +148,11 @@ def draw_route_maps(demo):
             color = TRUCK_COLORS[t % len(TRUCK_COLORS)]
             stops = r[1:-1]
             hull = _hull([xy[c] for c in stops])
-            if len(hull) >= 3:   # 이 트럭이 맡은 구역
+            if len(hull) >= 3:   # area served by this truck
                 ax.fill([p[0] for p in hull], [p[1] for p in hull], color=color, alpha=0.13, linewidth=0)
             ax.plot([xy[c][0] for c in stops], [xy[c][1] for c in stops], color=color, linewidth=2.2,
                     label=f"truck {t + 1}")
-            for a, b in ((r[0], r[1]), (r[-2], r[-1])):   # 창고 왕복은 회색 점선
+            for a, b in ((r[0], r[1]), (r[-2], r[-1])):   # depot legs drawn as grey dashed lines
                 ax.plot([xy[a][0], xy[b][0]], [xy[a][1], xy[b][1]], color=AXIS, linewidth=1, linestyle="--")
         ax.scatter([p[0] for i, p in enumerate(xy) if i != depot], [p[1] for i, p in enumerate(xy) if i != depot],
                    s=9, color=INK, zorder=3)
@@ -185,7 +185,7 @@ def main(quick):
         n = len(dist)
         depot = pick_depot(coords)
         budget = TIME_BUDGET[inst] * scale
-        print(f"\n[{inst}] 배송지 {n - 1}곳 + 창고 1곳 (창고 = {depot}번 지점), SA {budget:g}초 x {n_seeds}회")
+        print(f"\n[{inst}] {n - 1} stops + 1 depot (depot = city {depot}), SA {budget:g} s x {n_seeds} runs")
 
         nn_tour, _ = nearest_neighbor(dist)
         to_tour, _ = two_opt(dist, nn_tour)
@@ -216,11 +216,11 @@ def main(quick):
                         if r["instance"] == inst and r["capacity_Q"] == Q and r["algo"] == "NN")
             line = "  ".join(
                 f"{r['algo']} {r['mean_total_distance']:.0f}"
-                + ("" if r["algo"] == "NN" else f" ({100 * (nn_d - r['mean_total_distance']) / nn_d:.1f}% 단축)")
+                + ("" if r["algo"] == "NN" else f" ({100 * (nn_d - r['mean_total_distance']) / nn_d:.1f}% shorter)")
                 for r in rows if r["instance"] == inst and r["capacity_Q"] == Q)
-            print(f"  Q={Q:2d} (트럭 {math.ceil((n - 1) / Q)}대)  {line}")
+            print(f"  Q={Q:2d} ({math.ceil((n - 1) / Q)} trucks)  {line}")
 
-    # NN 대비 단축률 열 추가
+    # Add the saving-vs-NN column
     for r in rows:
         nn_d = next(x["mean_total_distance"] for x in rows if x["instance"] == r["instance"]
                     and x["capacity_Q"] == r["capacity_Q"] and x["algo"] == "NN")
@@ -231,14 +231,14 @@ def main(quick):
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
-    print("  저장: results/vrp_split.csv")
+    print("  saved: results/vrp_split.csv")
 
     demo["summary"] = rows
     with open(os.path.join(OUT, "vrp_demo.json"), "w", encoding="utf-8") as f:
         json.dump(demo, f, ensure_ascii=False, separators=(",", ":"))
-    print("  저장: results/vrp_demo.json")
+    print("  saved: results/vrp_demo.json")
 
-    # ---- 그래프 1: 적재량별 총 주행 거리 (데이터별 패널) ----
+    # ---- Figure 1: total distance per capacity (one panel per instance) ----
     fig, axes = plt.subplots(1, len(INSTANCES), figsize=(6 * len(INSTANCES), 4.5))
     width = 0.26
     for ax, inst in zip(axes, INSTANCES):
@@ -264,14 +264,14 @@ def main(quick):
     save_fig(fig, "vrp_distance.png")
 
     draw_route_maps(demo)
-    print("\n완료되었습니다. results/ 폴더를 확인해 주세요.")
+    print("\nDone. See the results/ folder.")
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--quick", action="store_true", help="동작 확인용 짧은 실행")
+    p.add_argument("--quick", action="store_true", help="short smoke-test run")
     p.add_argument("--figures-only", action="store_true",
-                   help="실험은 다시 돌리지 않고 results/vrp_demo.json 으로 지도만 다시 그림")
+                   help="redraw the maps from results/vrp_demo.json without re-running")
     args = p.parse_args()
     if args.figures_only:
         with open(os.path.join(OUT, "vrp_demo.json"), encoding="utf-8") as f:
