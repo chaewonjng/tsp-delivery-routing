@@ -37,10 +37,11 @@
 9. [Extra experiment: does local search rescue the GA?](#9-extra-experiment-does-local-search-rescue-the-ga)
 10. [Trade-offs: which algorithm to choose](#10-trade-offs-which-algorithm-to-choose)
 11. [Hypotheses vs. results](#11-hypotheses-vs-results)
-12. [Limitations and future work](#12-limitations-and-future-work)
-13. [Reproducing the results](#13-reproducing-the-results)
-14. [Repository structure](#14-repository-structure)
-15. [References](#15-references)
+12. [Q&A from the presentation](#12-qa-from-the-presentation)
+13. [Limitations and future work](#13-limitations-and-future-work)
+14. [Reproducing the results](#14-reproducing-the-results)
+15. [Repository structure](#15-repository-structure)
+16. [References](#16-references)
 
 ---
 
@@ -305,14 +306,89 @@ As an illustration (assumed figures): a 100 km/day NN route at ₩1,000/km would
 - We dropped the planned Sejong City road-map demo to focus on the core comparison. Real-world-based instances (Berlin, Myanmar, circuit-board drilling) partly fill that role.
 - ACO became **ACO + 2-opt**, as explained in Section 3.
 
-## 12. Limitations and future work
+## 12. Q&A from the presentation
+
+Questions from other teams during the live session and the course discussion board (LMS), with our answers. Where we promised a follow-up, the follow-up is included.
+
+### Q1. How does the tabu tenure affect search performance if it is too short or too long? *(Team B1)*
+
+Too short and too long both hurt the search, in different ways:
+
+- **Too short:** the ban is lifted almost immediately, so a move we just blocked from being undone becomes allowed again a few steps later. The search starts to cycle between the same few tours, circles around one local optimum, and ends up stuck much like plain 2-opt.
+- **Too long:** so many edges are on the tabu list that genuinely good moves can no longer be chosen. The search is pushed toward worse directions, cannot explore the neighbourhood of good tours properly, and improves more slowly.
+
+The tenure therefore sets the balance between *not revisiting the same places* and *keeping the freedom to choose good moves*.
+
+Our implementation uses tenure = max(10, n/10), so it grows with the number of stops (28 iterations for the 280 stops of a280). An aspiration rule allows a tabu move if it beats the best tour so far, which reduces the risk of a long tenure blocking a good solution. The results show why this balance matters:
+
+- On a280, Tabu was the most stable algorithm (worst run 4.81%, std 0.41).
+- On berlin52, some runs got trapped in a local optimum (std 2.27, the largest).
+
+This illustrates the limit of short-term memory: it cannot always climb out of deep local optima. We did not run a sweep over tenure values; measuring that directly would be a good follow-up experiment.
+
+### Q2. If local search is added to the GA, does its error actually drop? *(Team D1)*
+
+**Live answer:** we had not run this yet and promised a follow-up on the LMS.
+
+**Follow-up:** we built a GA + 2-opt variant: each generation, the best child is improved with 2-opt, the same idea as our ACO + 2-opt. We ran it under the Exp 2 conditions (same NN start, same time budgets, 10 seeds, 5 TSPLIB instances, same machine).
+
+- **The error dropped.** In the run reported on the LMS, the 5-instance mean gap fell from **5.77% to 4.66%** (about 19%), and GA + 2-opt was better in **30 of 40** paired runs (burma14 excluded, where both are optimal). This confirms for the GA the project's overall conclusion that local search makes the difference.
+- **It still fell short of SA (1.20%), ACO + 2-opt (1.45%) and Tabu (1.71%).** The GA rebuilds 50 tours every generation, and adding 2-opt leaves even fewer generations within the time limit. Crossover children are also heavily tangled, so 2-opt takes a long time on each, which is why the gain on a280 was relatively small.
+- **Results varied more between runs on ch150** (std 2.13 → 3.33), apparently because runs that spent more or less time in 2-opt ended up far apart.
+
+The re-run included in this repository ([Section 9](#9-extra-experiment-does-local-search-rescue-the-ga)) reproduces the same picture: 6.11% → 4.75%, better in 32 of 40 paired runs. **Conclusion:** local search clearly reduces the GA's error, but under a time limit *how often and where* it is applied matters. Seeding the population with 2-opt tours, or applying local search to every child, are natural next steps.
+
+### Q3. SA's standard deviation is about 1.5 and Tabu's about 0.5. Would more runs make the difference significant? *(question from the live session)*
+
+**Live answer:** over 10 runs, SA had the lowest mean cost, but on the worst day Tabu was better than SA. With more runs, Tabu's smaller day-to-day variation would make it attractive in practice. Whether the difference becomes statistically significant with more runs would be checked separately.
+
+**Follow-up:**
+
+- Ten runs are not enough to call the SA–Tabu mean difference significant on every instance. The right check is to increase the number of runs on the same instances and time limits, then compare confidence intervals of the mean difference together with each algorithm's spread.
+- More runs would make the estimate more precise. They would not necessarily make Tabu's mean lower.
+
+A first check with the existing 10 seeds (Welch's t-test on gap, SA vs Tabu):
+
+| Instance | SA mean | Tabu mean | p-value |
+|---|---|---|---|
+| berlin52 | 0.00 | 1.31 | 0.10 |
+| kroA100 | 0.64 | 1.33 | **0.02** |
+| ch150 | 1.78 | 1.77 | 0.97 |
+| a280 | 3.59 | 4.13 | 0.32 |
+
+Only kroA100 shows a significant difference at the 5% level. On a280, where the std contrast (1.59 vs 0.41) is largest, the means are not distinguishable with 10 runs. This supports reading SA, Tabu and ACO as one tier (Section 6.1) and choosing between them by *mean vs. worst-case* priorities (Section 10.2).
+
+### Q4. Why does the saving go up as the number of stops per truck grows? *(Team A1)*
+
+**Live answer:** with 10 stops per truck, each truck route is short, so there is little tangling or detouring for SA to fix and the saving is small. With 20 or 40 stops, routes are longer and there is more to fix, so the saving grows (kroA100). On a280 the increase was not monotonic, so across these two benchmark maps we see a tendency for the saving to rise, not a rule.
+
+**Follow-up:**
+
+- The saving is the reduction in total distance of the SA-based plan compared with the NN-based plan on the same customer layout.
+- On kroA100 the room for improvement grew with stops per truck (8.3% → 17.8% → 18.6%). On a280 it did not (7.7% → 10.3% → 8.6%).
+- So the effect depends on how stops are distributed and how they are assigned to trucks, not only on the number of stops per truck. With small trucks, repeated depot round trips take up a large share of the distance, and route order cannot change those (Section 8).
+
+### Q5. Would SA still be best with real road networks and traffic? *(Team D2)*
+
+**Live answer:** our experiments used TSPLIB benchmark maps, not real road networks, and no traffic variables. We cannot say exactly whether SA would stay best once every real-world factor is added. In our results SA had the lowest mean cost and Tabu had the best worst day and the smallest spread. Our conclusion was therefore not a single best algorithm: use SA to lower average cost and Tabu for stable day-to-day results.
+
+**Follow-up:** on a real road network, the cost could be travel time per road or congestion-dependent cost instead of distance. Under such conditions SA and Tabu would have to be compared again under the same time limit; our current results only hold for TSPLIB benchmark conditions. Thinking it through further, we expect the following:
+
+- **What should carry over is the algorithm family, not the single winner.** Our main finding was structural: an escape mechanism combined with local search beat greedy construction and plain local search. That idea is what production routing software relies on. Google OR-Tools, for example, builds a first solution and then improves it by local search guided by a selectable metaheuristic, with Guided Local Search, Simulated Annealing and Tabu Search among the options [15, 16]. We would expect metaheuristics with local search to stay far ahead of NN and 2-opt.
+- **Which metaheuristic wins could change.**
+  - *Asymmetric and time-dependent travel times* (one-way streets, rush hours): a 2-opt move reverses a segment, which reverses its driving direction. Its cost change then no longer comes from 4 edges in O(1). That O(1) evaluation was exactly what made SA and Tabu fast on large instances (Section 6, point 5). Direction-preserving moves such as Or-opt would be needed.
+  - *Time windows and capacity:* many moves become infeasible. SA can tolerate temporary violations through penalties; Tabu needs its memory and aspiration rules adapted.
+  - *Reliability:* when drivers' shift lengths must be guaranteed, worst-case quality matters more. Tabu's narrower spread, or running SA several times and keeping the best, becomes more important.
+- **How we would test it:** use a real road-network travel-time matrix (for example, the Sejong City network dropped from our proposal) and time-dependent costs. Then compare SA, Tabu and ACO under the same time budget, by mean and worst case.
+
+## 13. Limitations and future work
 
 - **Benchmarks, not road networks.** We used Euclidean and geographic distances so that exact gaps could be computed. Applying the methods to real road distances, such as the Sejong City road network, remains future work.
 - **TSP is a simplification of real delivery.** Real problems add capacities, time windows, traffic and multiple depots. Experiment 4 adds capacity only, using a deliberately simple split that is identical for all algorithms.
 - **Implementation and runtime effects.** Everything is pure Python and compared under wall-clock limits, so absolute numbers depend on language and hardware. Time-based stopping also makes seeds not perfectly reproducible, which is why we report statistics over 10 seeds. Even so, results such as SA seed 0 differ slightly between Exp 2 and Exp 3.
 - **Parameter tuning.** All metaheuristics use reasonable defaults rather than per-instance tuning. Experiment 3 shows how much one parameter (cooling) can matter.
 
-## 13. Reproducing the results
+## 14. Reproducing the results
 
 ```bash
 pip install matplotlib            # the only dependency (Python 3)
@@ -328,7 +404,7 @@ python animate_sa.py              # SA animation GIF for the presentation
 
 For timing fairness, run the full experiments in one session on one machine with nothing else heavy running.
 
-## 14. Repository structure
+## 15. Repository structure
 
 ```
 .
@@ -354,7 +430,7 @@ For timing fairness, run the full experiments in one session on one machine with
     └── proposal_A2.pdf        project proposal (hypotheses checked in Section 11)
 ```
 
-## 15. References
+## 16. References
 
 1. Cascadia (2024). *Share of last-mile delivery costs out of total shipping costs in 2018 and 2023.* Statista. https://www.statista.com/statistics/1434298/last-mile-share-of-total-shipping-costs/
 2. INFORMS. *UPS On-Road Integrated Optimization and Navigation (ORION) Project*, O.R. & Analytics Success Stories (Franz Edelman Award 2016). https://www.informs.org/Impact/O.R.-Analytics-Success-Stories/Optimizing-Delivery-Routes · See also Holland, C. et al. (2017). UPS Optimizes Delivery Routes. *Interfaces*, 47(1), 8–23.
@@ -370,3 +446,5 @@ For timing fairness, run the full experiments in one session on one machine with
 12. Reinelt, G. (1991). TSPLIB: A traveling salesman problem library. *ORSA Journal on Computing*, 3(4), 376–384. Data: http://comopt.ifi.uni-heidelberg.de/software/TSPLIB95/
 13. Beasley, J. E. (1983). Route first—cluster second methods for vehicle routing. *Omega*, 11(4), 403–408.
 14. Moscato, P. (1989). *On evolution, search, optimization, genetic algorithms and martial arts: Towards memetic algorithms.* Caltech Concurrent Computation Program, Report 826.
+15. Google OR-Tools documentation. *Routing options: local search options (metaheuristics).* https://developers.google.com/optimization/routing/routing_options
+16. Lombardi, M. et al. *or-tools user's manual, Chapter 7: Meta-heuristics.* https://lia.disi.unibo.it/Staff/MicheleLombardi/or-tools-doc/user_manual/manual/metaheuristics.html
